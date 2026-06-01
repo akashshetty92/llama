@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alfa Romeo Stelvio — Price Explorer</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #09090f; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    /* Range slider */
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; height: 3px;
+      background: #374151; border-radius: 2px; outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px;
+      border-radius: 50%; background: #b91c1c; cursor: pointer;
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 50%; background: #b91c1c;
+      cursor: pointer; border: none;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #111; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+
+    /* Spin animation */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 0.8s linear infinite; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 9999px; font-size: 11px;
+      font-weight: 500; cursor: pointer; border: 1px solid transparent;
+      transition: opacity 0.15s, filter 0.15s;
+    }
+    .chip.off { filter: grayscale(1); opacity: 0.35; }
+
+    .card {
+      background: #111827; border: 1px solid #1f2937; border-radius: 12px;
+    }
+
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 8px 12px; text-align: left; white-space: nowrap; }
+    thead th { border-bottom: 1px solid #1f2937; font-size: 10px; letter-spacing: .08em;
+                text-transform: uppercase; color: #6b7280; position: sticky; top: 0; background: #111827; }
+    tbody tr { border-bottom: 1px solid #1a2030; }
+    tbody tr:hover { background: #1f2937; cursor: pointer; }
+    td { font-size: 12px; color: #d1d5db; }
+
+    .deal-great    { color: #34d399; }
+    .deal-good     { color: #a3e635; }
+    .deal-fair     { color: #9ca3af; }
+    .deal-high     { color: #fb923c; }
+    .deal-overpriced { color: #f87171; }
+
+    .source-live { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+    .source-demo { background: #1c1917; color: #a8a29e; border: 1px solid #44403c; }
+  </style>
+</head>
+<body class="text-white min-h-screen">
+
+<!-- ── Header ── -->
+<header style="border-bottom: 1px solid #1f2937;" class="px-6 py-4">
+  <div class="max-w-screen-2xl mx-auto flex items-center justify-between flex-wrap gap-3">
+
+    <div class="flex items-center gap-4">
+      <!-- Alfa Romeo wordmark approximation -->
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="15" stroke="#b91c1c" stroke-width="2"/>
+        <line x1="16" y1="1" x2="16" y2="31" stroke="#b91c1c" stroke-width="1.5"/>
+        <text x="4" y="20" font-size="8" fill="#b91c1c" font-family="serif" font-weight="bold">AR</text>
+      </svg>
+      <div>
+        <h1 class="text-lg font-bold tracking-widest" style="color:#e5e7eb;">ALFA ROMEO <span style="color:#b91c1c;">STELVIO</span></h1>
+        <p class="text-xs tracking-widest" style="color:#6b7280;">PRICE EXPLORER</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3 flex-wrap">
+      <!-- Source badge -->
+      <span id="source-badge" class="hidden text-xs px-3 py-1 rounded-full font-medium"></span>
+
+      <!-- Search controls -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1 text-xs" style="color:#6b7280;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+          <input id="zip-input" type="text" value="10001" maxlength="10"
+            class="w-20 px-2 py-1.5 rounded text-white text-xs focus:outline-none focus:ring-1 focus:ring-red-700"
+            style="background:#1f2937; border:1px solid #374151;"
+            placeholder="ZIP code">
+        </div>
+
+        <select id="radius-select"
+          class="px-2 py-1.5 rounded text-xs text-white focus:outline-none focus:ring-1 focus:ring-red-700"
+          style="background:#1f2937; border:1px solid #374151;">
+          <option value="100">100 mi</option>
+          <option value="250">250 mi</option>
+          <option value="500" selected>500 mi</option>
+          <option value="750">750 mi</option>
+        </select>
+
+        <button id="search-btn" onclick="loadData()"
+          class="px-4 py-1.5 rounded text-xs font-semibold tracking-wide transition-colors"
+          style="background:#b91c1c; color:white;">
+          SEARCH
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ── Body ── -->
+<div class="max-w-screen-2xl mx-auto px-4 py-5 flex gap-5">
+
+  <!-- ── Sidebar ── -->
+  <aside class="w-56 flex-shrink-0 space-y-4">
+
+    <!-- Stats -->
+    <div class="card p-4">
+      <div id="stats-content">
+        <div class="w-6 h-6 rounded-full border-2 border-red-800 border-t-transparent spin"></div>
+      </div>
+    </div>
+
+    <!-- Trim filter -->
+    <div class="card p-4">
+      <p class="text-xs font-semibold tracking-widest uppercase mb-3" style="color:#6b7280;">Trim</p>
+      <div id="trim-chips" class="flex flex-wrap gap-1.5"></div>
+    </div>
+
+    <!-- Color filter -->
+    <div class="card p-4">
+      <p class="text-xs font-semibold tracking-widest uppercase mb-3" style="color:#6b7280;">Color</p>
+      <div id="color-chips" class="flex flex-wrap gap-1.5"></div>
+    </div>
+
+    <!-- Year -->
+    <div class="card p-4">
+      <p class="text-xs font-semibold tracking-widest uppercase mb-3" style="color:#6b7280;">Year</p>
+      <div class="space-y-1.5">
+        <input type="range" id="year-min" min="2018" max="2024" value="2018" step="1" oninput="updateFilters()">
+        <input type="range" id="year-max" min="2018" max="2024" value="2024" step="1" oninput="updateFilters()">
+        <div class="flex justify-between text-xs" style="color:#6b7280;">
+          <span id="year-min-lbl">2018</span><span id="year-max-lbl">2024</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Price -->
+    <div class="card p-4">
+      <p class="text-xs font-semibold tracking-widest uppercase mb-3" style="color:#6b7280;">Price</p>
+      <div class="space-y-1.5">
+        <input type="range" id="price-min" min="10000" max="100000" value="10000" step="500" oninput="updateFilters()">
+        <input type="range" id="price-max" min="10000" max="100000" value="100000" step="500" oninput="updateFilters()">
+        <div class="flex justify-between text-xs" style="color:#6b7280;">
+          <span id="price-min-lbl">$10k</span><span id="price-max-lbl">$100k</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mileage -->
+    <div class="card p-4">
+      <p class="text-xs font-semibold tracking-widest uppercase mb-3" style="color:#6b7280;">Max Mileage</p>
+      <input type="range" id="miles-max" min="0" max="120000" value="120000" step="2500" oninput="updateFilters()">
+      <div class="flex justify-between text-xs mt-1" style="color:#6b7280;">
+        <span>0</span><span id="miles-max-lbl">120k</span>
+      </div>
+    </div>
+
+    <button onclick="resetFilters()"
+      class="w-full py-2 rounded text-xs font-medium transition-colors"
+      style="border:1px solid #374151; color:#6b7280;">
+      Reset Filters
+    </button>
+
+  </aside>
+
+  <!-- ── Main area ── -->
+  <main class="flex-1 min-w-0 space-y-5">
+
+    <!-- Loading -->
+    <div id="loading-state" class="flex items-center justify-center" style="height:400px;">
+      <div class="text-center">
+        <div class="w-10 h-10 rounded-full border-2 border-red-700 border-t-transparent spin mx-auto mb-3"></div>
+        <p style="color:#6b7280; font-size:13px;">Fetching listings…</p>
+      </div>
+    </div>
+
+    <!-- Charts (hidden until data loads) -->
+    <div id="charts-area" class="hidden space-y-5">
+
+      <!-- Row 1: Price vs Mileage + Price vs Distance -->
+      <div class="grid grid-cols-2 gap-5">
+        <div class="card p-4">
+          <p class="text-sm font-semibold mb-0.5" style="color:#e5e7eb;">Price vs Mileage</p>
+          <p class="text-xs mb-3" style="color:#6b7280;">Higher miles → lower asking price</p>
+          <div id="chart-miles" style="height:340px;"></div>
+        </div>
+        <div class="card p-4">
+          <p class="text-sm font-semibold mb-0.5" style="color:#e5e7eb;">Price vs Distance</p>
+          <p id="chart-dist-sub" class="text-xs mb-3" style="color:#6b7280;">From ZIP 10001</p>
+          <div id="chart-distance" style="height:340px;"></div>
+        </div>
+      </div>
+
+      <!-- Row 2: Price vs Year + Price by Trim -->
+      <div class="grid grid-cols-2 gap-5">
+        <div class="card p-4">
+          <p class="text-sm font-semibold mb-0.5" style="color:#e5e7eb;">Price vs Year</p>
+          <p class="text-xs mb-3" style="color:#6b7280;">Depreciation by model year</p>
+          <div id="chart-year" style="height:340px;"></div>
+        </div>
+        <div class="card p-4">
+          <p class="text-sm font-semibold mb-0.5" style="color:#e5e7eb;">Price Distribution by Trim</p>
+          <p class="text-xs mb-3" style="color:#6b7280;">Box shows 25–75th percentile; median line inside</p>
+          <div id="chart-trim-box" style="height:340px;"></div>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <p class="text-sm font-semibold" style="color:#e5e7eb;">Listings</p>
+            <p id="table-subtitle" class="text-xs" style="color:#6b7280;">Sorted by price · top 60 shown</p>
+          </div>
+          <div class="flex gap-2 text-xs" style="color:#6b7280;">
+            <span class="deal-great">● Great</span>
+            <span class="deal-good">● Good</span>
+            <span class="deal-fair">● Fair</span>
+            <span class="deal-high">● High</span>
+            <span class="deal-overpriced">● Over</span>
+          </div>
+        </div>
+        <div style="max-height:420px; overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Year</th><th>Trim</th><th>Color</th>
+                <th>Price</th><th>Mileage</th><th>Distance</th>
+                <th>Deal</th><th>Dealer</th><th>Source</th><th>Days</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /charts-area -->
+
+    <!-- Error -->
+    <div id="error-state" class="hidden text-center py-20">
+      <p style="color:#f87171; font-size:16px;">Failed to load listings</p>
+      <p class="mt-1 text-xs" style="color:#6b7280;">Check your connection and try again.</p>
+    </div>
+
+  </main>
+</div>
+
+<!-- ── JavaScript ── -->
+<script>
+// ─── Constants ─────────────────────────────────────────────────────────────
+const TRIM_COLORS = {
+  'Sprint':       '#22c55e',
+  'Ti':           '#60a5fa',
+  'Ti Sport':     '#f97316',
+  'Veloce':       '#c084fc',
+  'Quadrifoglio': '#34d399',
+};
+
+const DEAL_LABELS = {
+  great:     '● Great Deal',
+  good:      '● Good Deal',
+  fair:      '● Fair',
+  high:      '● High Price',
+  overpriced:'● Overpriced',
+};
+
+const PLOTLY_BASE_LAYOUT = {
+  paper_bgcolor: 'transparent',
+  plot_bgcolor:  'transparent',
+  font: { color: '#9ca3af', size: 11, family: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif' },
+  margin: { l: 60, r: 20, t: 10, b: 55 },
+  hoverlabel: { bgcolor: '#1f2937', bordercolor: '#374151', font: { color: 'white', size: 11 } },
+  xaxis: { gridcolor: '#1f2937', zerolinecolor: '#1f2937' },
+  yaxis: { gridcolor: '#1f2937', zerolinecolor: '#1f2937' },
+  legend: { bgcolor: 'transparent', orientation: 'h', y: -0.22, font: { size: 10 } },
+  showlegend: true,
+};
+
+const PLOTLY_CONFIG = { displayModeBar: false, responsive: true };
+
+// ─── State ──────────────────────────────────────────────────────────────────
+let allListings = [];
+let filteredListings = [];
+let activeTrimFilters  = new Set();
+let activeColorFilters = new Set();
+
+// ─── Boot ──────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('zip-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadData();
+  });
+  loadData();
+});
+
+// ─── Data loading ──────────────────────────────────────────────────────────
+async function loadData() {
+  const zip    = (document.getElementById('zip-input').value || '10001').trim();
+  const radius = document.getElementById('radius-select').value;
+
+  setUiState('loading');
+  document.getElementById('chart-dist-sub').textContent = `From ZIP ${zip}`;
+
+  try {
+    const resp = await fetch(`/api/listings?zip=${encodeURIComponent(zip)}&radius=${radius}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+
+    allListings = data.listings;
+
+    // Source badge
+    const badge = document.getElementById('source-badge');
+    badge.className = 'text-xs px-3 py-1 rounded-full font-medium ' +
+      (data.source === 'live' ? 'source-live' : 'source-demo');
+    badge.textContent = data.source === 'live'
+      ? `● Live · ${data.count} listings`
+      : `● Demo · ${data.count} listings`;
+    badge.classList.remove('hidden');
+
+    buildChipFilters();
+    updateFilters();
+    setUiState('charts');
+
+  } catch (err) {
+    console.error(err);
+    setUiState('error');
+  }
+}
+
+function setUiState(state) {
+  document.getElementById('loading-state').classList.toggle('hidden', state !== 'loading');
+  document.getElementById('charts-area').classList.toggle('hidden',   state !== 'charts');
+  document.getElementById('error-state').classList.toggle('hidden',   state !== 'error');
+}
+
+// ─── Chip filters ──────────────────────────────────────────────────────────
+function buildChipFilters() {
+  const trims  = [...new Set(allListings.map(l => l.trim ))].sort();
+  const colors = [...new Set(allListings.map(l => l.color))].sort();
+
+  activeTrimFilters  = new Set(trims);
+  activeColorFilters = new Set(colors);
+
+  const trimContainer  = document.getElementById('trim-chips');
+  const colorContainer = document.getElementById('color-chips');
+
+  trimContainer.innerHTML = trims.map(t => {
+    const c = TRIM_COLORS[t] || '#6b7280';
+    return `<span class="chip" data-trim="${t}"
+      style="background:${c}22; border-color:${c}; color:${c};"
+      onclick="toggleChip(this,'trim','${t}')">${t}</span>`;
+  }).join('');
+
+  colorContainer.innerHTML = colors.map(c =>
+    `<span class="chip" data-color="${c}"
+      style="background:#1f2937; border-color:#374151; color:#d1d5db;"
+      onclick="toggleChip(this,'color','${CSS.escape(c)}')">${c}</span>`
+  ).join('');
+}
+
+function toggleChip(el, type, value) {
+  const set = type === 'trim' ? activeTrimFilters : activeColorFilters;
+  const key = type === 'trim'
+    ? el.dataset.trim
+    : [...document.querySelectorAll('[data-color]')].find(e => e === el)?.dataset.color;
+
+  if (!key) return;
+  if (set.has(key)) { set.delete(key); el.classList.add('off'); }
+  else              { set.add(key);    el.classList.remove('off'); }
+  updateFilters();
+}
+
+// ─── Filter application ────────────────────────────────────────────────────
+function updateFilters() {
+  const yearMin  = +document.getElementById('year-min').value;
+  const yearMax  = +document.getElementById('year-max').value;
+  const priceMin = +document.getElementById('price-min').value;
+  const priceMax = +document.getElementById('price-max').value;
+  const milesMax = +document.getElementById('miles-max').value;
+
+  // Update labels
+  document.getElementById('year-min-lbl').textContent  = yearMin;
+  document.getElementById('year-max-lbl').textContent  = yearMax;
+  document.getElementById('price-min-lbl').textContent = fmtK(priceMin);
+  document.getElementById('price-max-lbl').textContent = fmtK(priceMax);
+  document.getElementById('miles-max-lbl').textContent =
+    milesMax >= 120000 ? '120k+' : fmtK(milesMax);
+
+  filteredListings = allListings.filter(l =>
+    activeTrimFilters.has(l.trim) &&
+    activeColorFilters.has(l.color) &&
+    l.year  >= yearMin  && l.year  <= yearMax &&
+    l.price >= priceMin && l.price <= priceMax &&
+    l.mileage <= milesMax
+  );
+
+  renderStats();
+  renderCharts();
+  renderTable();
+}
+
+function resetFilters() {
+  document.getElementById('year-min').value  = 2018;
+  document.getElementById('year-max').value  = 2024;
+  document.getElementById('price-min').value = 10000;
+  document.getElementById('price-max').value = 100000;
+  document.getElementById('miles-max').value = 120000;
+
+  document.querySelectorAll('[data-trim]').forEach(el => {
+    activeTrimFilters.add(el.dataset.trim); el.classList.remove('off');
+  });
+  document.querySelectorAll('[data-color]').forEach(el => {
+    activeColorFilters.add(el.dataset.color); el.classList.remove('off');
+  });
+  updateFilters();
+}
+
+// ─── Stats ─────────────────────────────────────────────────────────────────
+function renderStats() {
+  const n = filteredListings.length;
+  const panel = document.getElementById('stats-content');
+  if (n === 0) {
+    panel.innerHTML = `<p class="text-xs" style="color:#6b7280;">No listings match</p>`;
+    return;
+  }
+  const prices = filteredListings.map(l => l.price).sort((a, b) => a - b);
+  const avg    = prices.reduce((s, p) => s + p, 0) / n;
+  const med    = prices[Math.floor(n / 2)];
+
+  panel.innerHTML = `
+    <div class="space-y-3">
+      <div>
+        <p class="text-3xl font-bold" style="color:#e5e7eb;">${n.toLocaleString()}</p>
+        <p class="text-xs tracking-widest uppercase" style="color:#6b7280;">Listings</p>
+      </div>
+      <div class="pt-2 space-y-1.5" style="border-top:1px solid #1f2937;">
+        <div class="flex justify-between">
+          <span class="text-xs" style="color:#6b7280;">Median</span>
+          <span class="text-xs font-semibold" style="color:#e5e7eb;">${fmtPrice(med)}</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-xs" style="color:#6b7280;">Average</span>
+          <span class="text-xs" style="color:#d1d5db;">${fmtPrice(avg)}</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-xs" style="color:#6b7280;">Low</span>
+          <span class="text-xs" style="color:#4ade80;">${fmtPrice(prices[0])}</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-xs" style="color:#6b7280;">High</span>
+          <span class="text-xs" style="color:#f87171;">${fmtPrice(prices[n - 1])}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ─── Charts ────────────────────────────────────────────────────────────────
+function buildTraces(xKey, yKey) {
+  const trims = [...new Set(filteredListings.map(l => l.trim))];
+  return trims.map(trim => {
+    const rows = filteredListings.filter(l => l.trim === trim);
+    return {
+      type: 'scatter', mode: 'markers',
+      name: trim,
+      x: rows.map(l => l[xKey]),
+      y: rows.map(l => l[yKey]),
+      customdata: rows.map(l => [
+        l.year, l.trim, l.color,
+        fmtPrice(l.price),
+        l.mileage.toLocaleString() + ' mi',
+        l.distance.toFixed(1) + ' mi',
+        DEAL_LABELS[l.deal] || '',
+        l.dealer, l.city + ', ' + l.state,
+        l.url,
+      ]),
+      hovertemplate:
+        '<b>%{customdata[0]} Alfa Romeo Stelvio %{customdata[1]}</b><br>' +
+        'Price: %{customdata[3]}<br>' +
+        'Mileage: %{customdata[4]}<br>' +
+        'Distance: %{customdata[5]}<br>' +
+        'Color: %{customdata[2]}<br>' +
+        '%{customdata[6]}<br>' +
+        '<span style="color:#9ca3af">%{customdata[7]}</span>' +
+        '<extra></extra>',
+      marker: {
+        color: TRIM_COLORS[trim] || '#6b7280',
+        size: 7, opacity: 0.72,
+        line: { width: 0 },
+      },
+    };
+  });
+}
+
+function trendLine(xArr, yArr, color) {
+  const n = xArr.length;
+  if (n < 3) return null;
+  const mx = xArr.reduce((a, b) => a + b, 0) / n;
+  const my = yArr.reduce((a, b) => a + b, 0) / n;
+  const num = xArr.reduce((s, xi, i) => s + (xi - mx) * (yArr[i] - my), 0);
+  const den = xArr.reduce((s, xi)    => s + (xi - mx) ** 2, 0);
+  if (den === 0) return null;
+  const m = num / den;
+  const b = my - m * mx;
+  const xMin = Math.min(...xArr), xMax = Math.max(...xArr);
+  return {
+    type: 'scatter', mode: 'lines', showlegend: false,
+    x: [xMin, xMax], y: [m * xMin + b, m * xMax + b],
+    line: { color, width: 1.5, dash: 'dot' },
+    hoverinfo: 'skip',
+  };
+}
+
+function renderCharts() {
+  const layout = (xTitle, yTitle, extra = {}) => ({
+    ...PLOTLY_BASE_LAYOUT,
+    xaxis: { ...PLOTLY_BASE_LAYOUT.xaxis, title: { text: xTitle, font: { size: 11 } } },
+    yaxis: { ...PLOTLY_BASE_LAYOUT.yaxis, title: { text: yTitle, font: { size: 11 } }, tickformat: '$,.0f' },
+    ...extra,
+  });
+
+  // ── Price vs Mileage (with trend lines)
+  const mileTraces = buildTraces('mileage', 'price');
+  const mileTrends = mileTraces.flatMap(tr =>
+    trendLine(tr.x, tr.y, tr.marker.color) ? [trendLine(tr.x, tr.y, tr.marker.color)] : []
+  );
+  Plotly.react('chart-miles', [...mileTraces, ...mileTrends],
+    layout('Mileage (mi)', 'Price ($)', { xaxis: { ...PLOTLY_BASE_LAYOUT.xaxis, title: { text: 'Mileage (mi)', font:{size:11} }, tickformat:',.0f' } }),
+    PLOTLY_CONFIG);
+
+  // ── Price vs Distance (with trend lines)
+  const distTraces = buildTraces('distance', 'price');
+  const distTrends = distTraces.flatMap(tr =>
+    trendLine(tr.x, tr.y, tr.marker.color) ? [trendLine(tr.x, tr.y, tr.marker.color)] : []
+  );
+  Plotly.react('chart-distance', [...distTraces, ...distTrends],
+    layout('Distance from ZIP (mi)', 'Price ($)'),
+    PLOTLY_CONFIG);
+
+  // ── Price vs Year
+  Plotly.react('chart-year', buildTraces('year', 'price'),
+    layout('Model Year', 'Price ($)', {
+      xaxis: { ...PLOTLY_BASE_LAYOUT.xaxis, title: { text:'Model Year', font:{size:11} }, dtick: 1, tickformat: 'd' },
+    }),
+    PLOTLY_CONFIG);
+
+  // ── Box plot by trim
+  const trims = [...new Set(filteredListings.map(l => l.trim))];
+  const boxTraces = trims.map(trim => ({
+    type: 'box', name: trim, boxmean: true,
+    y: filteredListings.filter(l => l.trim === trim).map(l => l.price),
+    marker: { color: TRIM_COLORS[trim] || '#6b7280', size: 3, opacity: 0.5 },
+    line:   { color: TRIM_COLORS[trim] || '#6b7280' },
+    fillcolor: (TRIM_COLORS[trim] || '#6b7280') + '33',
+    jitter: 0.35, pointpos: 0,
+    hovertemplate: '<b>%{x}</b><br>%{y:$,.0f}<extra></extra>',
+  }));
+  Plotly.react('chart-trim-box', boxTraces, {
+    ...PLOTLY_BASE_LAYOUT,
+    yaxis: { ...PLOTLY_BASE_LAYOUT.yaxis, title: { text:'Price ($)', font:{size:11} }, tickformat:'$,.0f' },
+    showlegend: false,
+    margin: { ...PLOTLY_BASE_LAYOUT.margin, b: 40 },
+  }, PLOTLY_CONFIG);
+}
+
+// ─── Table ─────────────────────────────────────────────────────────────────
+function renderTable() {
+  const sorted = [...filteredListings].sort((a, b) => a.price - b.price);
+  const rows   = sorted.slice(0, 60);
+  const tbody  = document.getElementById('table-body');
+
+  document.getElementById('table-subtitle').textContent =
+    `Sorted by price · ${Math.min(60, sorted.length)} of ${sorted.length} shown`;
+
+  tbody.innerHTML = rows.map(l => {
+    const tc  = TRIM_COLORS[l.trim] || '#6b7280';
+    const dc  = `deal-${l.deal}`;
+    const url = l.url !== '#' ? `onclick="window.open('${l.url}','_blank')"` : '';
+    return `
+      <tr ${url}>
+        <td class="font-medium" style="color:#e5e7eb;">${l.year}</td>
+        <td>
+          <span style="background:${tc}22;color:${tc};padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">
+            ${l.trim}
+          </span>
+        </td>
+        <td style="color:#9ca3af;">${l.color}</td>
+        <td class="font-semibold" style="color:#e5e7eb;">${fmtPrice(l.price)}</td>
+        <td style="color:#9ca3af;">${l.mileage.toLocaleString()}</td>
+        <td style="color:#9ca3af;">${l.distance.toFixed(0)} mi</td>
+        <td class="${dc}">${DEAL_LABELS[l.deal] || ''}</td>
+        <td style="color:#9ca3af;max-width:160px;overflow:hidden;text-overflow:ellipsis;">${l.dealer}</td>
+        <td style="color:#6b7280;">${l.source}</td>
+        <td style="color:#6b7280;">${l.days_listed}d</td>
+      </tr>`;
+  }).join('');
+}
+
+// ─── Formatters ────────────────────────────────────────────────────────────
+function fmtPrice(n) {
+  if (n >= 1000) return '$' + (n / 1000).toFixed(0) + 'k';
+  return '$' + Math.round(n).toLocaleString();
+}
+function fmtK(n) {
+  if (n >= 1000) return '$' + (n / 1000).toFixed(0) + 'k';
+  return '$' + n;
+}
+</script>
+</body>
+</html>
